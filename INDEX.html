@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Panel LDL esperado y CKD esperado</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px auto;
+      max-width: 900px;
+      line-height: 1.4;
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    h2 {
+      margin-top: 0;
+    }
+    .subtitulo {
+      text-align: center;
+      font-size: 13px;
+      color: #555;
+      margin-bottom: 20px;
+    }
+    .contenedor {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      justify-content: space-between;
+    }
+    .tarjeta {
+      flex: 1 1 260px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 15px;
+      box-sizing: border-box;
+    }
+    label {
+      display: block;
+      margin-top: 8px;
+      font-size: 14px;
+    }
+    input, select {
+      width: 100%;
+      padding: 6px;
+      margin-top: 4px;
+      box-sizing: border-box;
+      font-size: 14px;
+    }
+    button {
+      margin-top: 10px;
+      padding: 8px 14px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .resultado {
+      margin-top: 12px;
+      font-weight: bold;
+      font-size: 16px;
+    }
+    .nota {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #555;
+    }
+    /* Tabla CKD */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 15px;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid #ccc;
+      padding: 6px 8px;
+      text-align: center;
+    }
+    th {
+      background-color: #f2f2f2;
+    }
+    @media (max-width: 700px) {
+      .contenedor {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>LDL esperado & CKD-EPI esperado</h1>
+  <div class="subtitulo">
+    Herramienta rápida para práctica clínica (aproximada, no reemplaza calculadoras formales).
+  </div>
+
+  <div class="contenedor">
+    <!-- TARJETA LDL ESPERADO SEGÚN ESTRATEGIA CON ESTATINAS -->
+    <div class="tarjeta">
+      <h2>LDL esperado según estrategia</h2>
+
+      <label for="ldlBasal">LDL basal (mg/dL)</label>
+      <input type="number" id="ldlBasal" min="0" step="1" placeholder="Ej: 160">
+
+      <label for="estrategiaEstatina">Estrategia / Intensidad</label>
+      <select id="estrategiaEstatina">
+        <option value="" disabled selected>Seleccioná una opción</option>
+        <!-- Valores típicos aproximados de reducción -->
+        <option value="0.30">Estatina intensidad moderada (≈30% ↓)</option>
+        <option value="0.50">Estatina alta intensidad (≈50% ↓)</option>
+        <option value="0.60">Alta intensidad + ezetimibe / combinación (≈60% ↓)</option>
+        <option value="0.75">Combinaciones potentes / iPCSK9 (≈75% ↓)</option>
+      </select>
+
+      <button type="button" onclick="calcularLDLEsperado()">Calcular LDL esperado</button>
+
+      <div id="resultadoLDL" class="resultado"></div>
+
+      <div class="nota">
+        Cálculo simplificado:<br>
+        LDL esperado = LDL basal × (1 − % reducción).<br>
+        Los porcentajes son aproximados para uso clínico rápido.
+      </div>
+    </div>
+
+    <!-- TARJETA CKD ESPERADO POR EDAD -->
+    <div class="tarjeta">
+      <h2>CKD-EPI esperado por edad</h2>
+
+      <label for="edadCKD">Edad (años)</label>
+      <input type="number" id="edadCKD" min="18" max="100" step="1" placeholder="Ej: 65">
+
+      <button type="button" onclick="calcularCKDEsperado()">Calcular CKD esperado</button>
+
+      <div id="resultadoCKD" class="resultado"></div>
+
+      <div class="nota">
+        Fórmula rápida aproximada:<br>
+        eGFR esperado ≈ <strong>140 − edad</strong> (ml/min/1,73 m²).<br>
+        Útil para estimar si un valor medido es “fisiológico para la edad”.
+      </div>
+    </div>
+  </div>
+
+  <!-- TABLA DE CKD ESPERADO POR RANGOS DE EDAD -->
+  <div class="tarjeta" style="margin-top: 20px;">
+    <h2>Tabla de CKD-EPI esperado por edad</h2>
+    <div class="nota">
+      Calculado con la regla rápida eGFR ≈ 140 − edad, redondeado al entero más cercano.
+      Valores solo orientativos.
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Edad (años)</th>
+          <th>CKD-EPI esperado (ml/min/1,73 m²)</th>
+        </tr>
+      </thead>
+      <tbody id="tbodyCKD">
+        <!-- Se completa dinámicamente por JS -->
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    // ===============================
+    // 1. LDL ESPERADO SEGÚN ESTRATEGIA
+    // ===============================
+    function calcularLDLEsperado() {
+      const ldlBasalInput = document.getElementById("ldlBasal");
+      const estrategiaSelect = document.getElementById("estrategiaEstatina");
+      const resultadoDiv = document.getElementById("resultadoLDL");
+
+      const ldlBasal = parseFloat(ldlBasalInput.value);
+      const reduccionStr = estrategiaSelect.value;
+
+      if (isNaN(ldlBasal) || ldlBasal <= 0) {
+        resultadoDiv.textContent = "Ingresá un LDL basal válido.";
+        return;
+      }
+
+      if (!reduccionStr) {
+        resultadoDiv.textContent = "Seleccioná una estrategia de estatina.";
+        return;
+      }
+
+      const reduccion = parseFloat(reduccionStr); // ej. 0.30, 0.50, etc.
+      const ldlEsperado = ldlBasal * (1 - reduccion);
+      const porcentaje = Math.round(reduccion * 100);
+
+      resultadoDiv.textContent =
+        "LDL esperado ≈ " + ldlEsperado.toFixed(1) + " mg/dL (" +
+        porcentaje + "% de reducción).";
+    }
+
+    // ===============================
+    // 2. CKD ESPERADO POR EDAD
+    // ===============================
+    function ckdEsperadoPorEdad(edad) {
+      if (!edad || edad <= 0) return null;
+      let ckd = 140 - edad;    // regla rápida
+
+      // Recorte suave de rango fisiológico típico
+      if (ckd > 130) ckd = 130;
+      if (ckd < 40)  ckd = 40;
+
+      return Math.round(ckd);
+    }
+
+    function calcularCKDEsperado() {
+      const edadInput = document.getElementById("edadCKD");
+      const resultadoDiv = document.getElementById("resultadoCKD");
+
+      const edad = parseInt(edadInput.value, 10);
+
+      if (isNaN(edad) || edad <= 0) {
+        resultadoDiv.textContent = "Ingresá una edad válida.";
+        return;
+      }
+
+      const ckd = ckdEsperadoPorEdad(edad);
+
+      if (ckd === null) {
+        resultadoDiv.textContent = "No se pudo calcular el CKD esperado.";
+        return;
+      }
+
+      resultadoDiv.textContent =
+        "CKD-EPI esperado ≈ " + ckd + " ml/min/1,73 m².";
+    }
+
+    // ===============================
+    // 3. TABLA CKD ESPERADO POR EDAD
+    // ===============================
+    function construirTablaCKD() {
+      const tbody = document.getElementById("tbodyCKD");
+      tbody.innerHTML = "";
+
+      // Podés ajustar aquí los rangos que quieras mostrar
+      const edadMin = 20;
+      const edadMax = 90;
+      const paso   = 5;  // cada 5 años
+
+      for (let edad = edadMin; edad <= edadMax; edad += paso) {
+        const ckd = ckdEsperadoPorEdad(edad);
+        const fila = document.createElement("tr");
+
+        const celdaEdad = document.createElement("td");
+        celdaEdad.textContent = edad;
+
+        const celdaCKD = document.createElement("td");
+        celdaCKD.textContent = ckd;
+
+        fila.appendChild(celdaEdad);
+        fila.appendChild(celdaCKD);
+        tbody.appendChild(fila);
+      }
+    }
+
+    // Construir la tabla al cargar la página
+    document.addEventListener("DOMContentLoaded", construirTablaCKD);
+  </script>
+
+</body>
+</html>
